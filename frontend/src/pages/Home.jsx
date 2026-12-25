@@ -17,8 +17,14 @@ import {
 import MetricCard from '../components/MetricCard';
 import PurityCalculator from '../components/PurityCalculator';
 
-export default function Home({ liveData, summaryData, currency, setCurrency, setActiveTab }) {
+export default function Home({ liveData, summaryData, currency, setCurrency, setActiveTab, loadingLive = false, apiError = null }) {
   const isPos = liveData ? liveData.daily_change >= 0 : true;
+  const hasLive = Boolean(liveData && typeof liveData.price_usd_oz === 'number');
+  const formatNum = (val, decimals = 2) =>
+    typeof val === 'number' && !Number.isNaN(val)
+      ? val.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+      : null;
+  const placeholder = loadingLive ? 'Loading...' : '--';
 
   return (
     <div className="space-y-16">
@@ -130,21 +136,37 @@ export default function Home({ liveData, summaryData, currency, setCurrency, set
 
           <div className="flex items-center space-x-2 text-xs text-slate-400 bg-slate-900/80 px-3 py-1.5 rounded-lg border border-slate-800">
             <Clock className="w-3.5 h-3.5 text-amber-400" />
-            <span>Updated: {liveData?.last_updated || 'Active feed'}</span>
+            <span>
+              Updated: {hasLive ? liveData.last_updated : loadingLive ? 'Connecting...' : 'Backend unavailable'}
+            </span>
           </div>
         </div>
+
+        {!hasLive && apiError && (
+          <div className="p-3.5 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-200 text-xs">
+            <strong>Live Feed Notice:</strong> {apiError}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {/* 24K Card */}
           <MetricCard
             title="24K Pure Gold"
             value={
-              currency === 'USD'
-                ? `$${liveData?.price_usd_gram.toFixed(2)}/g`
-                : `₹${liveData?.price_inr_gram_24k.toLocaleString()}/g`
+              !hasLive
+                ? placeholder
+                : currency === 'USD'
+                ? `$${formatNum(liveData.price_usd_gram)}/g`
+                : `₹${formatNum(liveData.price_inr_gram_24k)}/g`
             }
-            subtitle={currency === 'USD' ? `$${liveData?.price_usd_oz.toLocaleString()}/oz` : `₹${((liveData?.price_inr_gram_24k || 0) * 10).toLocaleString()}/10g`}
-            change={liveData?.daily_pct_change}
+            subtitle={
+              !hasLive
+                ? (loadingLive ? 'Fetching live quote' : 'Waiting for API')
+                : currency === 'USD'
+                ? `$${formatNum(liveData.price_usd_oz)}/oz`
+                : `₹${formatNum(liveData.price_inr_gram_24k * 10, 0)}/10g`
+            }
+            change={hasLive ? liveData.daily_pct_change : undefined}
             changeType={isPos ? 'positive' : 'negative'}
             icon={Coins}
             badge="99.9% PURE"
@@ -155,12 +177,20 @@ export default function Home({ liveData, summaryData, currency, setCurrency, set
           <MetricCard
             title="22K Standard Gold"
             value={
-              currency === 'USD'
-                ? `$${((liveData?.price_usd_gram || 0) * (22 / 24)).toFixed(2)}/g`
-                : `₹${liveData?.price_inr_gram_22k.toLocaleString()}/g`
+              !hasLive
+                ? placeholder
+                : currency === 'USD'
+                ? `$${formatNum(liveData.price_usd_gram * (22 / 24))}/g`
+                : `₹${formatNum(liveData.price_inr_gram_22k)}/g`
             }
-            subtitle={currency === 'USD' ? 'Jewellery Standard' : `₹${((liveData?.price_inr_gram_22k || 0) * 10).toLocaleString()}/10g`}
-            change={liveData?.daily_pct_change}
+            subtitle={
+              !hasLive
+                ? (loadingLive ? 'Fetching live quote' : 'Waiting for API')
+                : currency === 'USD'
+                ? 'Jewellery Standard'
+                : `₹${formatNum(liveData.price_inr_gram_22k * 10, 0)}/10g`
+            }
+            change={hasLive ? liveData.daily_pct_change : undefined}
             changeType={isPos ? 'positive' : 'negative'}
             icon={ShieldCheck}
             badge="91.6% PURITY"
@@ -171,12 +201,20 @@ export default function Home({ liveData, summaryData, currency, setCurrency, set
           <MetricCard
             title="18K Modern Gold"
             value={
-              currency === 'USD'
-                ? `$${((liveData?.price_usd_gram || 0) * (18 / 24)).toFixed(2)}/g`
-                : `₹${liveData?.price_inr_gram_18k.toLocaleString()}/g`
+              !hasLive
+                ? placeholder
+                : currency === 'USD'
+                ? `$${formatNum(liveData.price_usd_gram * (18 / 24))}/g`
+                : `₹${formatNum(liveData.price_inr_gram_18k)}/g`
             }
-            subtitle={currency === 'USD' ? 'Diamond Jewellery' : `₹${((liveData?.price_inr_gram_18k || 0) * 10).toLocaleString()}/10g`}
-            change={liveData?.daily_pct_change}
+            subtitle={
+              !hasLive
+                ? (loadingLive ? 'Fetching live quote' : 'Waiting for API')
+                : currency === 'USD'
+                ? 'Diamond Jewellery'
+                : `₹${formatNum(liveData.price_inr_gram_18k * 10, 0)}/10g`
+            }
+            change={hasLive ? liveData.daily_pct_change : undefined}
             changeType={isPos ? 'positive' : 'negative'}
             icon={Scale}
             badge="75.0% PURITY"
@@ -186,9 +224,13 @@ export default function Home({ liveData, summaryData, currency, setCurrency, set
           {/* Spot Futures / Benchmark */}
           <MetricCard
             title="COMEX Spot (USD/oz)"
-            value={`$${liveData?.price_usd_oz.toLocaleString() || '3,633.80'}`}
-            subtitle={`USD/INR: ₹${liveData?.usd_inr_rate.toFixed(2) || '84.40'}`}
-            change={liveData?.daily_pct_change}
+            value={hasLive ? `$${formatNum(liveData.price_usd_oz)}` : placeholder}
+            subtitle={
+              hasLive
+                ? `USD/INR: ₹${formatNum(liveData.usd_inr_rate)}`
+                : (loadingLive ? 'Fetching FX rate' : 'Waiting for API')
+            }
+            change={hasLive ? liveData.daily_pct_change : undefined}
             changeType={isPos ? 'positive' : 'negative'}
             icon={DollarSign}
             badge="GLOBAL BENCHMARK"

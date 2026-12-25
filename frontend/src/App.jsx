@@ -16,11 +16,15 @@ export default function App() {
   const [currency, setCurrency] = useState('USD'); // 'USD' or 'INR'
   const [liveData, setLiveData] = useState(null);
   const [summaryData, setSummaryData] = useState(null);
+  const [loadingLive, setLoadingLive] = useState(true);
+  const [apiError, setApiError] = useState(null);
 
   // Initial fetch of live quote and summary
   useEffect(() => {
     async function initData() {
       try {
+        setLoadingLive(true);
+        setApiError(null);
         const [live, summary] = await Promise.all([
           goldApi.getLivePrice(),
           goldApi.getMarketSummary(),
@@ -29,6 +33,9 @@ export default function App() {
         setSummaryData(summary);
       } catch (err) {
         console.error('Initialization error:', err);
+        setApiError('Unable to reach backend API. If hosted on Render free tier, it may be waking up (30–60s). Verify VITE_API_BASE_URL is set in Netlify.');
+      } finally {
+        setLoadingLive(false);
       }
     }
     initData();
@@ -58,6 +65,8 @@ export default function App() {
             currency={currency}
             setCurrency={setCurrency}
             setActiveTab={setActiveTab}
+            loadingLive={loadingLive}
+            apiError={apiError}
           />
         )}
 
