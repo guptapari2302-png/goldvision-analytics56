@@ -8,7 +8,10 @@ import {
   Binary, 
   HelpCircle,
   FileCheck2,
-  Table as TableIcon
+  Table as TableIcon,
+  ShieldAlert,
+  Activity,
+  Calendar
 } from 'lucide-react';
 import { 
   ResponsiveContainer, 
@@ -46,7 +49,17 @@ export default function EDA({ currency }) {
     return <LoadingSpinner message="Executing exploratory statistical pipelines..." />;
   }
 
-  const { stats_usd, stats_inr_24k, cleaning_summary, price_distribution, correlation_matrix, box_plot_metrics } = edaData;
+  const {
+    stats_usd,
+    stats_inr_24k,
+    cleaning_summary,
+    price_distribution,
+    return_distribution = [],
+    return_stats = null,
+    yearly_stats = [],
+    correlation_matrix,
+    box_plot_metrics,
+  } = edaData;
   const currentStats = activeStatTab === 'usd' ? stats_usd : stats_inr_24k;
   const unitPrefix = activeStatTab === 'usd' ? '$' : '₹';
 
@@ -217,6 +230,34 @@ export default function EDA({ currency }) {
                   <td className="py-3 px-6 text-amber-300 font-bold">{currentStats.kurtosis}</td>
                   <td className="py-3 px-6 text-slate-400">Measures tail heaviness compared to a standard Gaussian normal curve.</td>
                 </tr>
+                {currentStats.range_val !== undefined && (
+                  <tr>
+                    <td className="py-3 px-6 font-semibold text-white">Total Price Range (Max − Min)</td>
+                    <td className="py-3 px-6 text-white font-bold">{unitPrefix}{Number(currentStats.range_val).toLocaleString()}</td>
+                    <td className="py-3 px-6 text-slate-400">Full historical spread between peak and trough closes.</td>
+                  </tr>
+                )}
+                {currentStats.cv_pct !== undefined && (
+                  <tr>
+                    <td className="py-3 px-6 font-semibold text-white">Coefficient of Variation (CV)</td>
+                    <td className="py-3 px-6 text-amber-300 font-bold">{currentStats.cv_pct}%</td>
+                    <td className="py-3 px-6 text-slate-400">Relative dispersion (σ / μ × 100%) — measures volatility relative to mean price.</td>
+                  </tr>
+                )}
+                {currentStats.p10 !== undefined && currentStats.p90 !== undefined && (
+                  <tr>
+                    <td className="py-3 px-6 font-semibold text-white">10th / 90th Percentiles (P10 – P90)</td>
+                    <td className="py-3 px-6 text-white font-bold">{unitPrefix}{Number(currentStats.p10).toLocaleString()} – {unitPrefix}{Number(currentStats.p90).toLocaleString()}</td>
+                    <td className="py-3 px-6 text-slate-400">Central 80% of all historical trading days lie inside this price band.</td>
+                  </tr>
+                )}
+                {currentStats.ci_95_lower !== undefined && currentStats.ci_95_upper !== undefined && (
+                  <tr>
+                    <td className="py-3 px-6 font-semibold text-white">95% Confidence Interval of Mean</td>
+                    <td className="py-3 px-6 text-emerald-400 font-bold">{unitPrefix}{Number(currentStats.ci_95_lower).toLocaleString()} – {unitPrefix}{Number(currentStats.ci_95_upper).toLocaleString()}</td>
+                    <td className="py-3 px-6 text-slate-400">μ ± 1.96 × (σ / √n) range estimating the true population mean price.</td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -419,6 +460,208 @@ export default function EDA({ currency }) {
           </div>
         </div>
       </section>
+
+      {/* SECTION E: Risk, Volatility & Return Statistics */}
+      {return_stats && (
+        <section className="space-y-6">
+          <div>
+            <h2 className="text-lg font-bold text-white flex items-center space-x-2">
+              <Activity className="w-5 h-5 text-amber-400" />
+              <span>Section E: Risk, Volatility & Daily Return Statistics</span>
+            </h2>
+            <p className="text-xs text-slate-400">
+              Quantitative risk metrics derived from daily percentage returns (USD spot series).
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="bg-[#0b1220] p-5 rounded-2xl border border-amber-500/20">
+              <span className="text-[11px] font-mono text-slate-400 uppercase block">Annualized Return</span>
+              <div className={`text-2xl font-black font-mono mt-1 ${return_stats.annualized_return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {return_stats.annualized_return_pct > 0 ? '+' : ''}{return_stats.annualized_return_pct}%
+              </div>
+              <span className="text-[11px] text-slate-400 font-mono">Mean daily: {return_stats.mean_daily_return_pct}%</span>
+            </div>
+
+            <div className="bg-[#0b1220] p-5 rounded-2xl border border-amber-500/20">
+              <span className="text-[11px] font-mono text-slate-400 uppercase block">Annualized Volatility</span>
+              <div className="text-2xl font-black font-mono text-amber-300 mt-1">
+                {return_stats.annualized_volatility_pct}%
+              </div>
+              <span className="text-[11px] text-slate-400 font-mono">Daily σ: {return_stats.daily_volatility_pct}%</span>
+            </div>
+
+            <div className="bg-[#0b1220] p-5 rounded-2xl border border-slate-800">
+              <span className="text-[11px] font-mono text-slate-400 uppercase block">Sharpe Ratio (Est.)</span>
+              <div className="text-2xl font-black font-mono text-white mt-1">
+                {return_stats.sharpe_ratio_est}
+              </div>
+              <span className="text-[11px] text-slate-400 font-mono">Assuming 0% risk-free rate</span>
+            </div>
+
+            <div className="bg-[#0b1220] p-5 rounded-2xl border border-slate-800">
+              <span className="text-[11px] font-mono text-slate-400 uppercase block">Positive Day Win Rate</span>
+              <div className="text-2xl font-black font-mono text-emerald-400 mt-1">
+                {return_stats.win_rate_pct}%
+              </div>
+              <span className="text-[11px] text-slate-400 font-mono">
+                {return_stats.positive_days} up / {return_stats.negative_days} down
+              </span>
+            </div>
+
+            <div className="bg-[#0b1220] p-5 rounded-2xl border border-emerald-500/25">
+              <span className="text-[11px] font-mono text-emerald-400 uppercase block">Best Single Day</span>
+              <div className="text-2xl font-black font-mono text-emerald-400 mt-1">
+                +{return_stats.best_day_pct}%
+              </div>
+              <span className="text-[11px] text-slate-400 font-mono">{return_stats.best_day_date}</span>
+            </div>
+
+            <div className="bg-[#0b1220] p-5 rounded-2xl border border-rose-500/25">
+              <span className="text-[11px] font-mono text-rose-400 uppercase block">Worst Single Day</span>
+              <div className="text-2xl font-black font-mono text-rose-400 mt-1">
+                {return_stats.worst_day_pct}%
+              </div>
+              <span className="text-[11px] text-slate-400 font-mono">{return_stats.worst_day_date}</span>
+            </div>
+
+            <div className="bg-[#0b1220] p-5 rounded-2xl border border-rose-500/25">
+              <span className="text-[11px] font-mono text-rose-400 uppercase block">Maximum Drawdown</span>
+              <div className="text-2xl font-black font-mono text-rose-400 mt-1">
+                {return_stats.max_drawdown_pct}%
+              </div>
+              <span className="text-[10px] text-slate-400 font-mono">
+                {return_stats.drawdown_peak_date} → {return_stats.drawdown_trough_date}
+              </span>
+            </div>
+
+            <div className="bg-[#0b1220] p-5 rounded-2xl border border-amber-500/25">
+              <span className="text-[11px] font-mono text-amber-400 uppercase block">VaR / CVaR (95%)</span>
+              <div className="text-2xl font-black font-mono text-amber-300 mt-1">
+                {return_stats.var_95_pct}%
+              </div>
+              <span className="text-[11px] text-slate-400 font-mono">
+                Expected Shortfall: {return_stats.cvar_95_pct}%
+              </span>
+            </div>
+          </div>
+
+          {/* Jarque-Bera Normality Test Box */}
+          <div className="bg-[#0b1220] rounded-2xl p-6 border border-amber-500/20 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="flex items-center space-x-2 text-amber-400 font-mono font-bold text-xs uppercase">
+                <ShieldAlert className="w-4 h-4" />
+                <span>Jarque-Bera Normality Hypothesis Test (Daily Returns)</span>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed max-w-2xl">
+                {return_stats.is_normal_at_5pct
+                  ? 'At the 5% significance level (p ≥ 0.05), daily gold returns do not significantly deviate from a normal bell curve.'
+                  : 'At the 5% significance level (p < 0.05), we reject the null hypothesis of normality — confirming real gold returns exhibit fat tails (extreme up/down days occur more often than a standard normal distribution predicts).'}
+              </p>
+            </div>
+            <div className="flex items-center space-x-4 font-mono text-xs shrink-0">
+              <div className="p-3 rounded-xl bg-[#070b14] border border-slate-800 text-center">
+                <span className="text-[10px] text-slate-400 block uppercase">JB Statistic</span>
+                <span className="text-base font-bold text-white">{return_stats.jb_statistic.toLocaleString()}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-[#070b14] border border-slate-800 text-center">
+                <span className="text-[10px] text-slate-400 block uppercase">p-value</span>
+                <span className={`text-base font-bold ${return_stats.is_normal_at_5pct ? 'text-emerald-400' : 'text-amber-300'}`}>
+                  {return_stats.jb_p_value < 0.0001 ? '< 0.0001' : return_stats.jb_p_value}
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* SECTION F: Daily Return Distribution Histogram */}
+      {return_distribution.length > 0 && (
+        <section className="bg-[#0b1220] p-6 rounded-2xl border border-amber-500/20 gold-border-glow space-y-4">
+          <div>
+            <h2 className="text-lg font-bold text-white flex items-center space-x-2">
+              <BarChart className="w-5 h-5 text-amber-400" />
+              <span>Section F: Daily Return Distribution Histogram (%)</span>
+            </h2>
+            <p className="text-xs text-slate-400">
+              Frequency of daily percentage gains and losses across 15 intervals — reveals central clustering and extreme tail events.
+            </p>
+          </div>
+          <div className="h-80 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <RechartsBarChart data={return_distribution}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <XAxis dataKey="range_label" stroke="#64748b" tick={{ fontSize: 9 }} angle={-25} textAnchor="end" height={65} />
+                <YAxis stroke="#64748b" tick={{ fontSize: 11 }} />
+                <Tooltip
+                  content={({ active, payload }) => {
+                    if (active && payload && payload.length) {
+                      const d = payload[0].payload;
+                      return (
+                        <div className="bg-[#070b14] p-3 rounded-xl border border-amber-500/30 font-mono text-xs shadow-xl">
+                          <span className="text-amber-400 font-bold">{d.range_label}</span>
+                          <div className="text-white mt-1">Trading Days: {d.count}</div>
+                        </div>
+                      );
+                    }
+                    return null;
+                  }}
+                />
+                <Bar dataKey="count" fill="#fbbf24" radius={[4, 4, 0, 0]} />
+              </RechartsBarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      )}
+
+      {/* SECTION G: Year-by-Year Statistical Breakdown */}
+      {yearly_stats.length > 0 && (
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-lg font-bold text-white flex items-center space-x-2">
+              <Calendar className="w-5 h-5 text-amber-400" />
+              <span>Section G: Year-by-Year Statistical Breakdown (USD/oz)</span>
+            </h2>
+            <p className="text-xs text-slate-400">
+              Annual sample size, mean price, standard deviation, range, return, and annualized volatility per calendar year.
+            </p>
+          </div>
+          <div className="bg-[#0b1220] rounded-2xl border border-amber-500/20 overflow-hidden shadow-xl">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs font-mono">
+                <thead className="bg-[#070b14] text-amber-400 border-b border-slate-800 uppercase text-[11px]">
+                  <tr>
+                    <th className="py-3 px-4">Year</th>
+                    <th className="py-3 px-4">Sessions</th>
+                    <th className="py-3 px-4">Mean (μ)</th>
+                    <th className="py-3 px-4">Std Dev (σ)</th>
+                    <th className="py-3 px-4">Min</th>
+                    <th className="py-3 px-4">Max</th>
+                    <th className="py-3 px-4">Annual Return</th>
+                    <th className="py-3 px-4">Ann. Volatility</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80 text-slate-300">
+                  {yearly_stats.map((row) => (
+                    <tr key={row.year} className="hover:bg-slate-800/40 transition-colors">
+                      <td className="py-3 px-4 font-bold text-white">{row.year}</td>
+                      <td className="py-3 px-4">{row.trading_days}</td>
+                      <td className="py-3 px-4 text-amber-300 font-semibold">${row.mean_usd.toLocaleString()}</td>
+                      <td className="py-3 px-4">${row.std_dev_usd.toLocaleString()}</td>
+                      <td className="py-3 px-4 text-rose-400">${row.min_usd.toLocaleString()}</td>
+                      <td className="py-3 px-4 text-emerald-400">${row.max_usd.toLocaleString()}</td>
+                      <td className={`py-3 px-4 font-bold ${row.annual_return_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {row.annual_return_pct > 0 ? '+' : ''}{row.annual_return_pct}%
+                      </td>
+                      <td className="py-3 px-4 text-amber-300">{row.annualized_volatility_pct}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      )}
 
     </div>
   );

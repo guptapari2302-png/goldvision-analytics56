@@ -4,6 +4,8 @@ from typing import Dict, Any, List
 from scipy import stats
 from backend.schemas import (
     StatisticalMetrics,
+    ReturnStats,
+    YearlyStatRow,
     DistributionBin,
     EDAResponse,
     MonthlyTrend,
@@ -15,6 +17,7 @@ from backend.services.data_cleaning import clean_dataset
 def compute_stats(series: pd.Series) -> StatisticalMetrics:
     """Computes descriptive statistical metrics for a numeric series."""
     clean_s = series.dropna()
+    n = len(clean_s)
     mean_val = float(clean_s.mean())
     median_val = float(clean_s.median())
     
@@ -28,11 +31,20 @@ def compute_stats(series: pd.Series) -> StatisticalMetrics:
     var_val = float(clean_s.var())
     min_val = float(clean_s.min())
     max_val = float(clean_s.max())
+    range_val = max_val - min_val
+    cv_pct = (std_val / mean_val * 100.0) if mean_val != 0 else 0.0
+    p10 = float(clean_s.quantile(0.10))
     q1 = float(clean_s.quantile(0.25))
     q3 = float(clean_s.quantile(0.75))
+    p90 = float(clean_s.quantile(0.90))
     iqr = q3 - q1
     skew_val = float(clean_s.skew())
     kurt_val = float(clean_s.kurt())
+
+    # 95% confidence interval for the sample mean
+    se = std_val / np.sqrt(n) if n > 0 else 0.0
+    ci_95_lower = mean_val - 1.96 * se
+    ci_95_upper = mean_val + 1.96 * se
 
     return StatisticalMetrics(
         mean=round(mean_val, 2),
@@ -42,12 +54,111 @@ def compute_stats(series: pd.Series) -> StatisticalMetrics:
         variance=round(var_val, 2),
         min=round(min_val, 2),
         max=round(max_val, 2),
+        range_val=round(range_val, 2),
+        cv_pct=round(cv_pct, 2),
+        p10=round(p10, 2),
         q1=round(q1, 2),
         q3=round(q3, 2),
+        p90=round(p90, 2),
         iqr=round(iqr, 2),
         skewness=round(skew_val, 2),
-        kurtosis=round(kurt_val, 2)
+        kurtosis=round(kurt_val, 2),
+        ci_95_lower=round(ci_95_lower, 2),
+        ci_95_upper=round(ci_95_upper, 2),
     )
+
+def compute_return_stats(df: pd.DataFrame) -> tuple:
+    """Computes return, risk, drawdown, VaR/CVaR, and Jarque-Bera normality statistics."""
+    temp = df.copy()
+    temp["ret_pct"] = temp["close_usd"].pct_change() * 100.0
+    ret_df = temp.dropna(subset=["ret_pct"]).reset_index(drop=True)
+    returns = ret_df["ret_pct"]
+
+    mean_ret = float(returns.mean())
+    median_ret = float(returns.median())
+    daily_vol = float(returns.std())
+    ann_vol = daily_vol * np.sqrt(252)
+    ann_ret = mean_ret * 252
+    sharpe_est = (ann_ret / ann_vol) if ann_vol > 0 else 0.0
+
+    positive_days = int((returns > 0).sum())
+    negative_days = int((returns < 0).sum())
+    flat_days = int((returns == 0).sum())
+    win_rate = (positive_days / len(returns) * 100.0) if len(returns) > 0 else 0.0
+
+    best_idx = returns.idxmax()
+    worst_idx = returns.idxmin()
+    best_day_pct = float(returns.loc[best_idx])
+    best_day_date = str(ret_df.loc[best_idx, "date"])
+    worst_day_pct = float(returns.loc[worst_idx])
+    worst_day_date = str(ret_df.loc[worst_idx, "date"])
+
+    # Maximum drawdown (peak to trough)
+    prices = temp["close_usd"]
+    running_max = prices.cummax()
+    drawdown_pct = (prices - running_max) / running_max * 100.0
+    trough_idx = drawdown_pct.idxmin()
+    max_dd = float(drawdown_pct.loc[trough_idx])
+    drawdown_trough_date = str(temp.loc[trough_idx, "date"])
+    peak_val = float(running_max.loc[trough_idx])
+    peak_candidates = temp.loc[:trough_idx]
+    peak_idx = peak_candidates[peak_candidates["close_usd"] == peak_val].index[0]
+    drawdown_peak_date = str(temp.loc[peak_idx, "date"])
+
+    # Historical VaR 95% & CVaR 95% (Expected Shortfall)
+    var_95 = float(np.percentile(returns, 5))
+    tail_losses = returns[returns <= var_95]
+    cvar_95 = float(tail_losses.mean()) if not tail_losses.empty else var_95
+
+    # Jarque-Bera normality test on daily returns
+    try:
+        jb_stat, jb_pval = stats.jarque_bera(returns)
+        jb_stat = float(jb_stat)
+        jb_pval = float(jb_pval)
+    except Exception:
+        jb_stat, jb_pval = 0.0, 1.0
+
+    return_stats = ReturnStats(
+        mean_daily_return_pct=round(mean_ret, 4),
+        median_daily_return_pct=round(median_ret, 4),
+        daily_volatility_pct=round(daily_vol, 3),
+        annualized_volatility_pct=round(ann_vol, 2),
+        annualized_return_pct=round(ann_ret, 2),
+        sharpe_ratio_est=round(sharpe_est, 2),
+        positive_days=positive_days,
+        negative_days=negative_days,
+        flat_days=flat_days,
+        win_rate_pct=round(win_rate, 2),
+        best_day_pct=round(best_day_pct, 2),
+        best_day_date=best_day_date,
+        worst_day_pct=round(worst_day_pct, 2),
+        worst_day_date=worst_day_date,
+        max_drawdown_pct=round(max_dd, 2),
+        drawdown_peak_date=drawdown_peak_date,
+        drawdown_trough_date=drawdown_trough_date,
+        var_95_pct=round(var_95, 2),
+        cvar_95_pct=round(cvar_95, 2),
+        jb_statistic=round(jb_stat, 2),
+        jb_p_value=round(jb_pval, 6),
+        is_normal_at_5pct=bool(jb_pval >= 0.05),
+    )
+
+    # Return distribution histogram (15 bins)
+    counts, bin_edges = np.histogram(returns, bins=15)
+    return_bins = []
+    for i in range(len(counts)):
+        low = round(float(bin_edges[i]), 2)
+        high = round(float(bin_edges[i + 1]), 2)
+        return_bins.append(
+            DistributionBin(
+                range_label=f"{low}% to {high}%",
+                count=int(counts[i]),
+                min_val=low,
+                max_val=high,
+            )
+        )
+
+    return return_stats, return_bins
 
 def generate_eda(df: pd.DataFrame) -> EDAResponse:
     """Performs end-to-end Exploratory Data Analysis on gold data."""
@@ -72,7 +183,37 @@ def generate_eda(df: pd.DataFrame) -> EDAResponse:
             )
         )
 
-    # 3. Correlation Matrix
+    # 3. Return & Risk statistics + distribution
+    return_stats, return_bins = compute_return_stats(cleaned_df)
+
+    # 4. Year-by-Year Statistical Breakdown
+    temp_y = cleaned_df.copy()
+    temp_y["dt"] = pd.to_datetime(temp_y["date"])
+    temp_y["year"] = temp_y["dt"].dt.year
+    temp_y["ret_pct"] = temp_y["close_usd"].pct_change() * 100.0
+    yearly_stats = []
+    for y, y_df in temp_y.groupby("year"):
+        y_sorted = y_df.sort_values("dt")
+        open_p = float(y_sorted.iloc[0]["close_usd"])
+        close_p = float(y_sorted.iloc[-1]["close_usd"])
+        ann_ret = ((close_p - open_p) / open_p * 100.0) if open_p > 0 else 0.0
+        y_vol = float(y_sorted["ret_pct"].dropna().std() * np.sqrt(252)) if len(y_sorted) > 2 else 0.0
+        if np.isnan(y_vol):
+            y_vol = 0.0
+        yearly_stats.append(
+            YearlyStatRow(
+                year=int(y),
+                trading_days=int(len(y_sorted)),
+                mean_usd=round(float(y_sorted["close_usd"].mean()), 2),
+                std_dev_usd=round(float(y_sorted["close_usd"].std()), 2) if len(y_sorted) > 1 else 0.0,
+                min_usd=round(float(y_sorted["close_usd"].min()), 2),
+                max_usd=round(float(y_sorted["close_usd"].max()), 2),
+                annual_return_pct=round(ann_ret, 2),
+                annualized_volatility_pct=round(y_vol, 2),
+            )
+        )
+
+    # 5. Correlation Matrix
     corr_cols = [
         "open_usd", "high_usd", "low_usd", "close_usd",
         "volume", "usd_inr_rate", "price_inr_per_gram_24k"
@@ -81,7 +222,7 @@ def generate_eda(df: pd.DataFrame) -> EDAResponse:
     corr_df = cleaned_df[present_cols].corr().round(3)
     corr_matrix = corr_df.to_dict()
 
-    # 4. Box plot metrics for close_usd
+    # 6. Box plot metrics for close_usd
     box_plot_metrics = {
         "min": stats_usd.min,
         "q1": stats_usd.q1,
@@ -100,6 +241,9 @@ def generate_eda(df: pd.DataFrame) -> EDAResponse:
         stats_inr_24k=stats_inr_24k,
         cleaning_summary=cleaning_summary,
         price_distribution=distribution_bins,
+        return_distribution=return_bins,
+        return_stats=return_stats,
+        yearly_stats=yearly_stats,
         correlation_matrix=corr_matrix,
         box_plot_metrics=box_plot_metrics
     )

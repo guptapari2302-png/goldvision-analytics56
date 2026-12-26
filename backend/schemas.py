@@ -80,11 +80,51 @@ class StatisticalMetrics(BaseModel):
     variance: float
     min: float
     max: float
+    range_val: float = 0.0
+    cv_pct: float = 0.0
+    p10: float = 0.0
     q1: float
     q3: float
+    p90: float = 0.0
     iqr: float
     skewness: float
     kurtosis: float
+    ci_95_lower: float = 0.0
+    ci_95_upper: float = 0.0
+
+class ReturnStats(BaseModel):
+    mean_daily_return_pct: float
+    median_daily_return_pct: float
+    daily_volatility_pct: float
+    annualized_volatility_pct: float
+    annualized_return_pct: float
+    sharpe_ratio_est: float
+    positive_days: int
+    negative_days: int
+    flat_days: int
+    win_rate_pct: float
+    best_day_pct: float
+    best_day_date: str
+    worst_day_pct: float
+    worst_day_date: str
+    max_drawdown_pct: float
+    drawdown_peak_date: str
+    drawdown_trough_date: str
+    var_95_pct: float
+    cvar_95_pct: float
+    jb_statistic: float
+    jb_p_value: float
+    is_normal_at_5pct: bool
+
+class YearlyStatRow(BaseModel):
+    year: int
+    trading_days: int
+    mean_usd: float
+    std_dev_usd: float
+    min_usd: float
+    max_usd: float
+    annual_return_pct: float
+    annualized_volatility_pct: float
 
 class DistributionBin(BaseModel):
     range_label: str
@@ -100,6 +140,9 @@ class EDAResponse(BaseModel):
     stats_inr_24k: StatisticalMetrics
     cleaning_summary: DataCleaningSummary
     price_distribution: List[DistributionBin]
+    return_distribution: List[DistributionBin] = []
+    return_stats: Optional[ReturnStats] = None
+    yearly_stats: List[YearlyStatRow] = []
     correlation_matrix: Dict[str, Dict[str, float]]
     box_plot_metrics: Dict[str, Any]
 
